@@ -1,0 +1,11 @@
+#python virtual environment
+
+env/
+
+#data
+
+data/ 
+
+#python chache
+
+__pycache__/
