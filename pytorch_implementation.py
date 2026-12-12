@@ -6,6 +6,14 @@ from batch_loader import get_batch
 torch.manual_seed(1337)
 import tiktoken
 
+
+batch_size = 32 
+block_size = 8 
+max_iters = 3000
+eval_interval = 300
+learning_rate = 1e-2
+eval_iters = 200
+
 # Load the same tokenizer
 enc = tiktoken.get_encoding("gpt2")
 
@@ -22,6 +30,19 @@ xv, yv = get_batch("val")
 print("Training input:", xb.shape)
 print("Training target:", yb.shape)
 
+@torch.no_grad()
+def estimate_loss():
+    out = {}
+    model.eval()
+    for split in ['train', 'val']:
+        losses = torch.zeros(eval_iters)
+        for k in range(eval_iters):
+            X, Y = get_batch(split)
+            logits, loss = model(X, Y)
+            losses[k] = loss.item()
+        out[split] = losses.mean()
+    model.train()
+    return out
 
 class BigramLanguageModel(nn.Module):
 
@@ -91,17 +112,25 @@ print(logits.shape)
 print(loss)
 
 
-optimizer = torch.optim.AdamW(model.parameters(), lr = 1e-3 )
+optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate)
 
-batch_size = 32
-for step in range(100):
+for iter in range(max_iters):
 
+    # every once in a while evaluate the loss on train and val sets
+    if iter % eval_interval == 0:
+        losses = estimate_loss()
+        print(f"step {iter}: train loss {losses['train']:.4f}, val loss {losses['val']:.4f}")
+
+    # sample a batch of data
     xb, yb = get_batch('train')
 
-    logits, loss = model(xb,yb)
+    # evaluate the loss
+    logits, loss = model(xb, yb)
     optimizer.zero_grad(set_to_none=True)
     loss.backward()
     optimizer.step()
 
-    print(loss.item())
 
+# generate from the model
+context = torch.zeros((1, 1), dtype=torch.long)
+print(decode(m.generate(context, max_new_tokens=500)[0].tolist()))
